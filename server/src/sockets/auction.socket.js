@@ -18,7 +18,8 @@ const joinSchema = z.object({
 
 const bidSchema = z.object({
   auctionId: objectIdSchema,
-  amount: z.number().finite().positive(),
+  amount: z.number().finite().positive().max(10_000_000),
+  maxBid: z.number().finite().positive().max(10_000_000).optional(),
   idempotencyKey: z.string().trim().min(1).max(128).optional(),
 });
 
@@ -29,6 +30,8 @@ async function emitViewerCount(io, auctionId, excludeSocketId = null) {
     ? sockets.filter((s) => s.id !== excludeSocketId).length
     : sockets.length;
   io.to(room).emit('viewers:count', { auctionId, count });
+  io.to(room).emit('viewers:update', { auctionId, count });
+  return count;
 }
 
 function registerAuctionHandlers(io, socket) {
@@ -39,8 +42,8 @@ function registerAuctionHandlers(io, socket) {
       await socket.join(room);
 
       const snapshot = await auctionService.getAuctionDetail(auctionId);
-      socket.emit('auction:state', snapshot);
-      await emitViewerCount(io, auctionId);
+      const viewers = await emitViewerCount(io, auctionId);
+      socket.emit('auction:state', { ...snapshot, viewers });
 
       if (typeof ack === 'function') {
         ack({ ok: true });
@@ -82,11 +85,11 @@ function registerAuctionHandlers(io, socket) {
     }
 
     try {
-      const { auctionId, amount, idempotencyKey } = bidSchema.parse(payload);
+      const { auctionId, amount, maxBid, idempotencyKey } = bidSchema.parse(payload);
       const freshUser = await User.findById(socket.data.user.id);
       if (!can(freshUser, 'bid:place')) {
         const errPayload = {
-          code: 'FORBIDDEN',
+          code: 'NOT_VERIFIED',
           message: 'Active account and verified email required to place bids',
         };
         socket.emit('bid:rejected', errPayload);
@@ -97,6 +100,7 @@ function registerAuctionHandlers(io, socket) {
         auctionId,
         userId: socket.data.user.id,
         amount,
+        maxBid,
         idempotencyKey,
       });
 
@@ -106,6 +110,10 @@ function registerAuctionHandlers(io, socket) {
           currentPrice: result.auction.currentPrice,
           currentWinnerId: result.auction.currentWinnerId,
           bidCount: result.auction.bidCount,
+          minNextBid: result.minNextBid,
+          reserveStatus: result.reserveStatus,
+          endsAt: result.endsAt,
+          serverTime: new Date().toISOString(),
           bid: result.bid,
         });
 
@@ -114,15 +122,27 @@ function registerAuctionHandlers(io, socket) {
             auctionId,
             endsAt: result.endsAt,
             extensionCount: result.auction.extensionCount,
+            reason: 'anti-sniping',
+          });
+        }
+
+        if (result.finalWinnerId) {
+          io.to(`user:${result.finalWinnerId}`).emit('bid:winning', {
+            auctionId,
+            currentPrice: result.auction.currentPrice,
+            minNextBid: result.minNextBid,
           });
         }
 
         if (result.previousWinnerId) {
-          io.to(`user:${result.previousWinnerId}`).emit('user:outbid', {
+          const outbidPayload = {
             auctionId,
             title: result.auction.title,
             newPrice: result.auction.currentPrice,
-          });
+            minNextBid: result.minNextBid,
+          };
+          io.to(`user:${result.previousWinnerId}`).emit('user:outbid', outbidPayload);
+          io.to(`user:${result.previousWinnerId}`).emit('bid:outbid', outbidPayload);
           notifyService
             .notifyOutbid({
               userId: result.previousWinnerId,

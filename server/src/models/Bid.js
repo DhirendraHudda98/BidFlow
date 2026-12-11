@@ -17,6 +17,16 @@ const bidSchema = new mongoose.Schema(
       required: true,
       min: 0.01,
     },
+    maxBid: {
+      type: Number,
+      default: null,
+      select: false,
+    },
+    type: {
+      type: String,
+      enum: ['manual', 'auto'],
+      default: 'manual',
+    },
     idempotencyKey: {
       type: String,
       unique: true,

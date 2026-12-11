@@ -99,13 +99,15 @@ function AnimatedPage({ children }) {
 function AppShell() {
   const location = useLocation();
   const isHome = location.pathname === '/';
+  const isOpsWorkspace =
+    location.pathname.startsWith('/admin') || location.pathname.startsWith('/staff');
 
   return (
     <div className="min-h-screen flex flex-col">
       <OfflineBanner />
       <EmailVerificationBanner />
       <ScrollToTop />
-      {!isHome && <Navbar />}
+      {!isHome && !isOpsWorkspace && <Navbar />}
 
       <main className="flex-1">
         <Suspense fallback={<RouteFallback />}>
@@ -274,8 +276,8 @@ function AppShell() {
         </Suspense>
       </main>
 
-      <Footer />
-      <MobileTabBar />
+      {!isOpsWorkspace && <Footer />}
+      {!isOpsWorkspace && <MobileTabBar />}
     </div>
   );
 }

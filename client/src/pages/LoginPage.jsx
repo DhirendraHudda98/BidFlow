@@ -37,7 +37,21 @@ export function LoginPage() {
     try {
       await login(values);
       toast.success('Welcome back!');
-      navigate(from, { replace: true });
+
+      const { user, permissions } = useAuthStore.getState();
+      let target = from;
+      if (!from || from === '/' || from === '/login') {
+        if (permissions?.['admin:overview'] || user?.role === 'admin') {
+          target = '/admin';
+        } else if (
+          permissions?.['seller:review'] ||
+          permissions?.['report:review'] ||
+          user?.role === 'moderator'
+        ) {
+          target = '/staff';
+        }
+      }
+      navigate(target, { replace: true });
     } catch (err) {
       const msg = err.response?.data?.error?.message || 'Login failed';
       setServerError(msg);

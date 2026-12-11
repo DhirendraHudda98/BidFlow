@@ -26,7 +26,8 @@ import { PriceAdvisorCard } from '@/components/ai/PriceAdvisorCard';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { MarkdownEditor } from '@/components/MarkdownEditor';
+import { ImageCropModal } from '@/components/ImageCropModal';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -84,6 +85,7 @@ export function CreateAuctionPage() {
   const [condition, setCondition] = useState('good');
   const [tagsInput, setTagsInput] = useState('');
   const [uploadedAssets, setUploadedAssets] = useState([]);
+  const [cropCandidate, setCropCandidate] = useState(null);
   const [aiJob, setAiJob] = useState(null);
   const [aiTone, setAiTone] = useState('concise');
   const [regenBusy, setRegenBusy] = useState('');
@@ -170,8 +172,7 @@ export function CreateAuctionPage() {
     }
   }, [watched, images]);
 
-  const onDrop = async (acceptedFiles) => {
-    const files = acceptedFiles.slice(0, 8 - images.length);
+  const uploadFiles = async (files) => {
     if (files.length === 0) return;
 
     setUploading(true);
@@ -207,6 +208,20 @@ export function CreateAuctionPage() {
       setUploading(false);
       setTimeout(() => setUploadProgress(0), 600);
     }
+  };
+
+  const onDrop = async (acceptedFiles) => {
+    const files = acceptedFiles.slice(0, 8 - images.length);
+    if (files.length === 0) return;
+
+    if (files.length === 1) {
+      const file = files[0];
+      const objectUrl = URL.createObjectURL(file);
+      setCropCandidate({ url: objectUrl, file });
+      return;
+    }
+
+    await uploadFiles(files);
   };
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -616,12 +631,12 @@ export function CreateAuctionPage() {
                         </div>
                       )}
                     </div>
-                    <Textarea
+                    <MarkdownEditor
                       id="description"
                       rows={5}
+                      value={watched.description || ''}
+                      onChange={(val) => setValue('description', val, { shouldValidate: true })}
                       placeholder="Condition, provenance, included accessories..."
-                      className="mt-1.5"
-                      {...register('description')}
                     />
                     <p className="text-[11px] text-muted-foreground text-right mt-1">
                       {(watched.description || '').length}/5000
@@ -915,6 +930,21 @@ export function CreateAuctionPage() {
           </p>
         </div>
       </div>
+
+      <ImageCropModal
+        open={Boolean(cropCandidate)}
+        imageSrc={cropCandidate?.url}
+        fileName={cropCandidate?.file?.name || 'cropped.jpg'}
+        onCancel={() => {
+          if (cropCandidate?.url) URL.revokeObjectURL(cropCandidate.url);
+          setCropCandidate(null);
+        }}
+        onConfirm={async (croppedFile) => {
+          if (cropCandidate?.url) URL.revokeObjectURL(cropCandidate.url);
+          setCropCandidate(null);
+          await uploadFiles([croppedFile]);
+        }}
+      />
     </div>
   );
 }

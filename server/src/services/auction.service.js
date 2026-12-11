@@ -8,12 +8,20 @@ const { getTemplateByCategory } = require('./categoryTemplate.service');
 const { hammingDistance } = require('./imageAsset.service');
 const ApiError = require('../utils/ApiError');
 const maskName = require('../utils/maskName');
+const {
+  anonymizeBidder,
+  getEffectiveIncrement,
+  getMinNextBid,
+  getReserveStatus,
+} = require('../utils/bidRules');
 const { scheduleAuctionJobs, cancelAuctionJobs } = require('../queues/auctionQueue');
 
 function formatAuctionPublic(doc) {
   const obj = typeof doc.toObject === 'function' ? doc.toObject({ virtuals: false }) : { ...doc };
   const reservePrice = obj.reservePrice;
   delete obj.reservePrice;
+  delete obj.proxyMaxBid;
+  delete obj.proxyBidderId;
   delete obj.__v;
 
   const reserveMet =
@@ -24,6 +32,9 @@ function formatAuctionPublic(doc) {
   return {
     ...obj,
     reserveMet,
+    reserveStatus: getReserveStatus({ reservePrice, bidCount: obj.bidCount, currentPrice: obj.currentPrice }),
+    minNextBid: getMinNextBid(obj),
+    effectiveIncrement: getEffectiveIncrement(obj),
   };
 }
 
@@ -85,7 +96,7 @@ async function listAuctions({ status, category, q, chip, maxPrice, sort = 'endin
 async function getAuctionDetail(auctionId) {
   const auction = await Auction.findById(auctionId)
     .select('+reservePrice')
-    .populate('sellerId', 'name sellerStatus');
+    .populate('sellerId', 'name sellerStatus createdAt');
 
   if (!auction) {
     throw ApiError.notFound('Auction not found', 'AUCTION_NOT_FOUND');
@@ -101,7 +112,9 @@ async function getAuctionDetail(auctionId) {
     auctionId: bid.auctionId,
     bidderId: bid.bidderId?._id || bid.bidderId,
     bidderName: maskName(bid.bidderId?.name || 'Bidder'),
+    bidderAlias: anonymizeBidder(bid.bidderId?._id || bid.bidderId, auction._id),
     amount: bid.amount,
+    type: bid.type || 'manual',
     createdAt: bid.createdAt,
   }));
 
@@ -478,7 +491,9 @@ async function getAuctionBids(auctionId, { page = 1, limit = 20 }) {
       auctionId: bid.auctionId,
       bidderId: bid.bidderId?._id || bid.bidderId,
       bidderName: maskName(bid.bidderId?.name || 'Bidder'),
+      bidderAlias: anonymizeBidder(bid.bidderId?._id || bid.bidderId, auctionId),
       amount: bid.amount,
+      type: bid.type || 'manual',
       createdAt: bid.createdAt,
     })),
     page,

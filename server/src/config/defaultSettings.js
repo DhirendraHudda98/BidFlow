@@ -8,10 +8,10 @@ const LOCKED_NOTIFICATION_EVENTS = [
 const ALLOWED_MULTIPLIERS = [1, 2, 5, 10];
 
 const DEFAULT_NOTIFICATION_EVENTS = {
-  outbid: { inApp: true, email: true, push: false },
+  outbid: { inApp: true, email: false, push: false },
   auction_won: { inApp: true, email: true, push: false },
   auction_lost: { inApp: true, email: false, push: false },
-  ending_soon: { inApp: true, email: true, push: false },
+  ending_soon: { inApp: true, email: false, push: false },
   watchlist_price_change: { inApp: true, email: false, push: false },
   new_bid_on_my_auction: { inApp: true, email: false, push: false },
   auction_ended_my_listing: { inApp: true, email: true, push: false },

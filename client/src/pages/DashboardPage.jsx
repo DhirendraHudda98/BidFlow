@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import NumberFlow from '@number-flow/react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  ArrowUpDown,
+  FileDown,
   Gavel,
   Heart,
   Lock,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { auctionsApi } from '@/api/auctions';
 import { watchlistApi } from '@/api/watchlist';
+import { downloadAuctionReceiptPdf } from '@/lib/pdfReceipt';
 import { usePermissions } from '@/hooks/usePermissions';
 import { SellerStatusBadge } from '@/components/SellerStatusBadge';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DataTable } from '@/components/ui/data-table';
 import {
   Table,
   TableBody,
@@ -40,7 +42,6 @@ import { EmptyState } from '@/components/EmptyState';
 export function DashboardPage() {
   const queryClient = useQueryClient();
   const { user, can } = usePermissions();
-  const [sortAsc, setSortAsc] = useState(false);
   const [listingQuery, setListingQuery] = useState('');
   const [listingStatus, setListingStatus] = useState('all');
   const [publishingId, setPublishingId] = useState(null);
@@ -124,14 +125,62 @@ export function DashboardPage() {
     });
   }, [listings, listingQuery, listingStatus]);
 
-  const sortedListings = useMemo(() => {
-    const copy = [...filteredListings];
-    copy.sort((a, b) => (sortAsc ? a.currentPrice - b.currentPrice : b.currentPrice - a.currentPrice));
-    return copy;
-  }, [filteredListings, sortAsc]);
+  const pagedListings = filteredListings.slice((page - 1) * pageSize, page * pageSize);
+  const totalPages = Math.max(1, Math.ceil(filteredListings.length / pageSize));
 
-  const pagedListings = sortedListings.slice((page - 1) * pageSize, page * pageSize);
-  const totalPages = Math.max(1, Math.ceil(sortedListings.length / pageSize));
+  const listingColumns = useMemo(
+    () => [
+      {
+        accessorKey: 'title',
+        header: 'Title',
+        cell: ({ row }) => (
+          <Link to={`/auctions/${row.original._id}`} className="font-medium hover:underline">
+            {row.original.title}
+          </Link>
+        ),
+      },
+      {
+        accessorKey: 'status',
+        header: 'Status',
+        cell: ({ row }) => {
+          const a = row.original;
+          return (
+            <div className="flex items-center gap-2">
+              <Badge variant={a.status === 'live' ? 'success' : 'secondary'}>{a.status}</Badge>
+              {a.status === 'draft' && can('listing:publish') && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-xs"
+                  disabled={publishingId === a._id}
+                  onClick={() => handlePublishDraft(a._id)}
+                >
+                  {publishingId === a._id ? 'Publishing…' : 'Publish'}
+                </Button>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'bidCount',
+        header: 'Bids',
+        cell: ({ row }) => <span className="tabular-nums">{row.original.bidCount}</span>,
+      },
+      {
+        accessorKey: 'currentPrice',
+        header: 'Price',
+        meta: { align: 'right' },
+        cell: ({ row }) => (
+          <span className="font-semibold tabular-nums">
+            ${Number(row.original.currentPrice).toLocaleString()}
+          </span>
+        ),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [can, publishingId]
+  );
 
   const chartData = useMemo(
     () =>
@@ -328,65 +377,11 @@ export function DashboardPage() {
                   </div>
                 </div>
                 <Card>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Title</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Bids</TableHead>
-                        <TableHead className="text-right">
-                          <button
-                            type="button"
-                            onClick={() => setSortAsc((v) => !v)}
-                            className="inline-flex items-center gap-1 hover:text-foreground"
-                          >
-                            Price <ArrowUpDown className="h-3.5 w-3.5" />
-                          </button>
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {pagedListings.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
-                            No listings match this filter.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        pagedListings.map((a) => (
-                          <TableRow key={a._id}>
-                            <TableCell className="font-medium">
-                              <Link to={`/auctions/${a._id}`} className="hover:underline">
-                                {a.title}
-                              </Link>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex items-center gap-2">
-                                <Badge variant={a.status === 'live' ? 'success' : 'secondary'}>
-                                  {a.status}
-                                </Badge>
-                                {a.status === 'draft' && can('listing:publish') && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-6 px-2 text-xs"
-                                    disabled={publishingId === a._id}
-                                    onClick={() => handlePublishDraft(a._id)}
-                                  >
-                                    {publishingId === a._id ? 'Publishing…' : 'Publish'}
-                                  </Button>
-                                )}
-                              </div>
-                            </TableCell>
-                            <TableCell className="tabular-nums">{a.bidCount}</TableCell>
-                            <TableCell className="text-right font-semibold tabular-nums">
-                              ${Number(a.currentPrice).toLocaleString()}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
+                  <DataTable
+                    columns={listingColumns}
+                    data={pagedListings}
+                    emptyMessage="No listings match this filter."
+                  />
                   <div className="p-4 border-t border-border">
                     <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
                   </div>
@@ -461,6 +456,7 @@ export function DashboardPage() {
                     <TableRow>
                       <TableHead>Item</TableHead>
                       <TableHead className="text-right">Winning Price</TableHead>
+                      <TableHead className="text-right">Receipt</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -473,6 +469,22 @@ export function DashboardPage() {
                         </TableCell>
                         <TableCell className="text-right font-bold text-success tabular-nums">
                           ${Number(a.currentPrice).toLocaleString()}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-xs gap-1"
+                            onClick={() =>
+                              downloadAuctionReceiptPdf({
+                                auction: a,
+                                buyerName: user?.name || 'Winning Bidder',
+                              })
+                            }
+                          >
+                            <FileDown className="h-3.5 w-3.5" /> PDF
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

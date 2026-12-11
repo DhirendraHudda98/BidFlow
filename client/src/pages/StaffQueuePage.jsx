@@ -1,19 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import {
   Check,
+  ExternalLink,
   Eye,
   FileText,
+  LayoutDashboard,
+  LogOut,
   RefreshCw,
   RotateCw,
   Search,
   ShieldCheck,
+  Sparkles,
+  Wifi,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { staffApi } from '@/api/staff';
+import { useAuthStore } from '@/store/authStore';
+import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -60,7 +69,12 @@ const STATUS_BADGE = {
 };
 
 export function StaffQueuePage() {
+  const navigate = useNavigate();
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const logout = useAuthStore((s) => s.logout);
+  const { can } = usePermissions();
   const [items, setItems] = useState([]);
+  const [liveConnected, setLiveConnected] = useState(false);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -107,6 +121,65 @@ export function StaffQueuePage() {
   useEffect(() => {
     loadQueue();
   }, [loadQueue]);
+
+  // Live /staff Socket.IO sync so queue updates automatically
+  useEffect(() => {
+    if (!accessToken) return undefined;
+    const baseUrl = import.meta.env.VITE_SOCKET_URL || '';
+    const socket = io(`${baseUrl}/staff`, {
+      auth: { token: accessToken },
+      transports: ['websocket', 'polling'],
+    });
+    socket.on('staff:ready', () => setLiveConnected(true));
+    socket.on('disconnect', () => setLiveConnected(false));
+    socket.on('staff:queue:update', () => {
+      loadQueue();
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, [accessToken, loadQueue]);
+
+  // Keyboard shortcuts: A (approve), R (reject) when a pending application is selected
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.metaKey || e.ctrlKey) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (docPreview) setDocPreview(null);
+        else if (decisionModal) setDecisionModal(null);
+        else if (selected) setSelected(null);
+        return;
+      }
+      if (selected?.status === 'pending' && !decisionModal && !docPreview) {
+        if (e.key.toLowerCase() === 'a') setDecisionModal('approved');
+        else if (e.key.toLowerCase() === 'r') setDecisionModal('rejected');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selected, decisionModal, docPreview]);
+
+  const handlePickNextPending = async () => {
+    const nextUnassigned =
+      items.find((a) => a.status === 'pending' && !a.assignedTo) ||
+      items.find((a) => a.status === 'pending');
+    if (!nextUnassigned) {
+      toast.info('No pending applications in queue');
+      return;
+    }
+    try {
+      if (!nextUnassigned.assignedTo) {
+        await staffApi.claimApplication(nextUnassigned._id);
+      }
+      await openDetail(nextUnassigned._id);
+      loadQueue();
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Could not claim next application');
+    }
+  };
 
   const openDetail = async (id) => {
     try {
@@ -183,11 +256,46 @@ export function StaffQueuePage() {
         <div className="flex items-center gap-2.5">
           <ShieldCheck className="h-6 w-6 text-primary" />
           <h1 className="fluid-h2 font-bold">Staff Seller Verification Queue</h1>
+          <Badge variant={liveConnected ? 'success' : 'secondary'} className="text-[10px] gap-1">
+            <Wifi className="h-3 w-3" />
+            {liveConnected ? 'Live' : 'Polling'}
+          </Badge>
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={loadQueue} disabled={loading}>
-          <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" onClick={handlePickNextPending}>
+            <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+            Pick Next Pending
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={loadQueue} disabled={loading}>
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+          {can('admin:overview') && (
+            <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
+              <Link to="/admin">
+                <LayoutDashboard className="h-3.5 w-3.5" /> Admin
+              </Link>
+            </Button>
+          )}
+          <Button asChild size="sm" variant="ghost" className="gap-1.5 text-xs">
+            <Link to="/">
+              Live Site <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label="Log out"
+            title="Log out"
+            onClick={async () => {
+              await logout();
+              navigate('/login', { replace: true });
+            }}
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Stats Cards */}

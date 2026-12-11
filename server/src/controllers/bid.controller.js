@@ -6,15 +6,16 @@ const { can } = require('../auth/permissions');
 
 const createBid = asyncHandler(async (req, res) => {
   if (!can(req.user, 'bid:place')) {
-    throw ApiError.forbidden('Verified email and active account required to bid', 'FORBIDDEN');
+    throw ApiError.forbidden('Verified email and active account required to bid', 'NOT_VERIFIED');
   }
   const { id: auctionId } = req.params;
-  const { amount, idempotencyKey } = req.body;
+  const { amount, maxBid, idempotencyKey } = req.body;
 
   const result = await bidService.placeBid({
     auctionId,
     userId: req.user._id.toString(),
     amount,
+    maxBid,
     idempotencyKey,
   });
 
@@ -25,6 +26,10 @@ const createBid = asyncHandler(async (req, res) => {
       currentPrice: result.auction.currentPrice,
       currentWinnerId: result.auction.currentWinnerId,
       bidCount: result.auction.bidCount,
+      minNextBid: result.minNextBid,
+      reserveStatus: result.reserveStatus,
+      endsAt: result.endsAt,
+      serverTime: new Date().toISOString(),
       bid: result.bid,
     });
 
@@ -33,15 +38,27 @@ const createBid = asyncHandler(async (req, res) => {
         auctionId,
         endsAt: result.endsAt,
         extensionCount: result.auction.extensionCount,
+        reason: 'anti-sniping',
+      });
+    }
+
+    if (result.finalWinnerId) {
+      io.to(`user:${result.finalWinnerId}`).emit('bid:winning', {
+        auctionId,
+        currentPrice: result.auction.currentPrice,
+        minNextBid: result.minNextBid,
       });
     }
 
     if (result.previousWinnerId) {
-      io.to(`user:${result.previousWinnerId}`).emit('user:outbid', {
+      const outbidPayload = {
         auctionId,
         title: result.auction.title,
         newPrice: result.auction.currentPrice,
-      });
+        minNextBid: result.minNextBid,
+      };
+      io.to(`user:${result.previousWinnerId}`).emit('user:outbid', outbidPayload);
+      io.to(`user:${result.previousWinnerId}`).emit('bid:outbid', outbidPayload);
       notifyService
         .notifyOutbid({
           userId: result.previousWinnerId,
@@ -57,6 +74,10 @@ const createBid = asyncHandler(async (req, res) => {
     bid: result.bid,
     currentPrice: result.auction.currentPrice,
     bidCount: result.auction.bidCount,
+    minNextBid: result.minNextBid,
+    reserveStatus: result.reserveStatus,
+    endsAt: result.endsAt,
+    proxyDefended: Boolean(result.proxyDefended),
     idempotentReplay: result.idempotentReplay,
   });
 });

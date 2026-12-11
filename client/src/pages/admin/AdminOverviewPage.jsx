@@ -19,6 +19,7 @@ import {
   Activity,
   AlertTriangle,
   Clock,
+  Download,
   Gavel,
   RefreshCw,
   ShieldCheck,
@@ -46,6 +47,18 @@ function deltaLabel(current, prev) {
   if (prev === 0) return current > 0 ? '+100%' : '0%';
   const pct = (((current - prev) / prev) * 100).toFixed(0);
   return `${Number(pct) >= 0 ? '+' : ''}${pct}%`;
+}
+
+function downloadCsv(filename, headers, rows) {
+  const escape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+  const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export default function AdminOverviewPage() {
@@ -277,6 +290,23 @@ export default function AdminOverviewPage() {
               />
               Compare previous
             </label>
+            {trends?.series?.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    `bidflow-trends-${range}.csv`,
+                    ['Date', 'GMV', 'Auctions Created', 'Auctions Sold'],
+                    trends.series.map((s) => [s.date, s.gmv, s.auctionsCreated, s.auctionsSold])
+                  )
+                }
+              >
+                <Download className="h-3.5 w-3.5 mr-1.5" />
+                Export CSV
+              </Button>
+            )}
             {can('system:control') && (
               <Button
                 type="button"
@@ -442,18 +472,42 @@ export default function AdminOverviewPage() {
             <CardTitle className="text-base">Recent Audit Activity</CardTitle>
             <CardDescription>Latest recorded moderation and platform events</CardDescription>
           </div>
-          <select
-            aria-label="Filter recent activity"
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            className="rounded-xl border border-input bg-background px-3 py-1.5 text-xs"
-          >
-            <option value="">All actions</option>
-            <option value="seller.approved">Seller approved</option>
-            <option value="seller.rejected">Seller rejected</option>
-            <option value="user.banned">User banned</option>
-            <option value="platform.settings_updated">Platform settings updated</option>
-          </select>
+          <div className="flex items-center gap-2">
+            {overview?.recentActivity?.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    'bidflow-recent-audit.csv',
+                    ['Timestamp', 'Actor', 'Action', 'Reason'],
+                    overview.recentActivity.map((log) => [
+                      log.createdAt,
+                      log.actorId?.name || 'System',
+                      log.action,
+                      log.reason || '',
+                    ])
+                  )
+                }
+              >
+                <Download className="h-3.5 w-3.5 mr-1.5" />
+                Export CSV
+              </Button>
+            )}
+            <select
+              aria-label="Filter recent activity"
+              value={actionFilter}
+              onChange={(e) => setActionFilter(e.target.value)}
+              className="rounded-xl border border-input bg-background px-3 py-1.5 text-xs"
+            >
+              <option value="">All actions</option>
+              <option value="seller.approved">Seller approved</option>
+              <option value="seller.rejected">Seller rejected</option>
+              <option value="user.banned">User banned</option>
+              <option value="platform.settings_updated">Platform settings updated</option>
+            </select>
+          </div>
         </CardHeader>
         <CardContent>
           {!overview?.recentActivity?.length ? (

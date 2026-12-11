@@ -7,6 +7,23 @@ const { LOCKED_NOTIFICATION_EVENTS, mergeSettingsWithDefaults } = require('../co
 const logger = require('../utils/logger');
 
 let transporter = null;
+const OUTBID_EMAIL_COOLDOWN_MS = 15 * 60 * 1000;
+const outbidEmailCooldowns = new Map();
+
+function canSendOutbidEmail(userId, auctionId, now = Date.now()) {
+  const key = `${userId}:${auctionId}`;
+  const lastSentAt = outbidEmailCooldowns.get(key) || 0;
+  if (now - lastSentAt < OUTBID_EMAIL_COOLDOWN_MS) {
+    return false;
+  }
+  outbidEmailCooldowns.set(key, now);
+  if (outbidEmailCooldowns.size > 5000) {
+    for (const [k, ts] of outbidEmailCooldowns) {
+      if (now - ts >= OUTBID_EMAIL_COOLDOWN_MS) outbidEmailCooldowns.delete(k);
+    }
+  }
+  return true;
+}
 
 function getTransporter() {
   if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS || env.NODE_ENV === 'test') {
@@ -100,7 +117,7 @@ async function notifyOutbid({ userId, auctionId, title, newPrice }) {
     });
   }
 
-  if (delivery.email) {
+  if (delivery.email && canSendOutbidEmail(userId, auctionId)) {
     const user = await User.findById(userId).select('email name');
     if (user?.email) {
       await sendEmail({
@@ -125,17 +142,21 @@ async function sendAuctionClosedEmails({ auction, winnerUser, sellerUser, reserv
     });
   }
 
-  if (sellerUser?.email) {
-    const sold = Boolean(winnerUser && reserveMet);
-    await sendEmail({
-      to: sellerUser.email,
-      subject: sold ? `Your auction "${auction.title}" sold!` : `Auction "${auction.title}" ended`,
-      text: sold
-        ? `Hi ${sellerUser.name},\n\nYour auction "${auction.title}" sold for $${auction.currentPrice.toFixed(
-            2
-          )}.`
-        : `Hi ${sellerUser.name},\n\nYour auction "${auction.title}" ended without a winning bid.`,
-    });
+  // Only email the seller for important auction outcomes (item sold)
+  const sold = Boolean(winnerUser && reserveMet);
+  if (sold && sellerUser?.email) {
+    const sellerDelivery = sellerUser._id
+      ? await getNotificationDelivery(sellerUser._id, 'auction_ended_my_listing')
+      : { email: true };
+    if (sellerDelivery.email) {
+      await sendEmail({
+        to: sellerUser.email,
+        subject: `Your auction "${auction.title}" sold!`,
+        text: `Hi ${sellerUser.name},\n\nYour auction "${auction.title}" sold for $${auction.currentPrice.toFixed(
+          2
+        )}.`,
+      });
+    }
   }
 }
 

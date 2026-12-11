@@ -83,7 +83,8 @@ const bidsQuerySchema = {
 const createBidSchema = {
   params: objectIdParam,
   body: z.object({
-    amount: z.number().finite().positive(),
+    amount: z.number().finite().positive().max(10_000_000),
+    maxBid: z.number().finite().positive().max(10_000_000).optional(),
     idempotencyKey: z.string().trim().min(1).max(128).optional(),
   }),
 };

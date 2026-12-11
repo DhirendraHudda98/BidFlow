@@ -10,10 +10,12 @@ import {
   Bell,
   ChevronRight,
   Download,
+  ExternalLink,
   FileText,
   Gavel,
   LayoutDashboard,
   Layers,
+  LogOut,
   Megaphone,
   Menu,
   Moon,
@@ -29,6 +31,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { adminFoundationApi } from '@/api/adminFoundation';
+import { adminManageApi } from '@/api/adminManage';
 import { useAuthStore } from '@/store/authStore';
 import { useThemeStore } from '@/store/themeStore';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -108,14 +111,42 @@ export function AdminLayout() {
   const { can } = usePermissions();
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
+  const logout = useAuthStore((s) => s.logout);
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [debouncedCmdQuery, setDebouncedCmdQuery] = useState('');
   const [queueUpdates, setQueueUpdates] = useState(0);
   const [staffSocketConnected, setStaffSocketConnected] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedCmdQuery(cmdQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [cmdQuery]);
+
+  const cmdSearchQuery = useQuery({
+    queryKey: ['admin', 'cmd-search', debouncedCmdQuery],
+    enabled: cmdOpen && debouncedCmdQuery.length >= 2,
+    queryFn: async () => {
+      const [usersRes, auctionsRes] = await Promise.all([
+        can('user:view')
+          ? adminManageApi.listUsers({ q: debouncedCmdQuery, limit: 4 }).catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
+        can('auction:hide')
+          ? adminManageApi.listAuctions({ q: debouncedCmdQuery, limit: 4 }).catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
+      ]);
+      return {
+        users: usersRes?.items || [],
+        auctions: auctionsRes?.items || [],
+      };
+    },
+    staleTime: 10_000,
+  });
 
   const adminMeQuery = useQuery({
     queryKey: ['admin', 'me'],
@@ -236,7 +267,7 @@ export function AdminLayout() {
   );
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex bg-background">
+    <div className="min-h-screen flex bg-background">
       {/* Desktop Sidebar */}
       <aside
         className={`hidden md:flex flex-col border-r border-border bg-card/40 transition-all duration-200 ${collapsed ? 'w-16' : 'w-64'
@@ -342,6 +373,26 @@ export function AdminLayout() {
             <Badge variant="secondary" className="capitalize">
               {user?.role}
             </Badge>
+
+            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex gap-1.5 text-xs">
+              <Link to="/">
+                Live Site <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={async () => {
+                await logout();
+                navigate('/login', { replace: true });
+              }}
+              aria-label="Log out"
+              title="Log out"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
           </div>
         </header>
 
@@ -388,31 +439,78 @@ export function AdminLayout() {
                 <Search className="h-4 w-4 text-muted-foreground mr-2" />
                 <Command.Input
                   autoFocus
-                  placeholder="Jump to admin section..."
+                  value={cmdQuery}
+                  onValueChange={setCmdQuery}
+                  placeholder="Jump to section, user, or auction…"
                   className="w-full py-3 text-sm bg-transparent outline-none"
                 />
               </div>
-              <Command.List className="max-h-72 overflow-y-auto p-2">
+              <Command.List className="max-h-80 overflow-y-auto p-2 space-y-2">
                 <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
-                  No matching section.
+                  {cmdSearchQuery.isFetching ? 'Searching…' : 'No matching section, user, or auction.'}
                 </Command.Empty>
-                {allVisibleItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Command.Item
-                      key={item.to}
-                      value={item.label}
-                      onSelect={() => {
-                        navigate(item.to);
-                        setCmdOpen(false);
-                      }}
-                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm cursor-pointer aria-selected:bg-accent"
-                    >
-                      <Icon className="h-4 w-4 text-muted-foreground" />
-                      <span>{item.label}</span>
-                    </Command.Item>
-                  );
-                })}
+                <Command.Group heading="Navigation" className="text-[11px] font-semibold text-muted-foreground px-2">
+                  {allVisibleItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Command.Item
+                        key={item.to}
+                        value={item.label}
+                        onSelect={() => {
+                          navigate(item.to);
+                          setCmdOpen(false);
+                          setCmdQuery('');
+                        }}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-foreground cursor-pointer aria-selected:bg-accent"
+                      >
+                        <Icon className="h-4 w-4 text-muted-foreground" />
+                        <span>{item.label}</span>
+                      </Command.Item>
+                    );
+                  })}
+                </Command.Group>
+
+                {(cmdSearchQuery.data?.users?.length || 0) > 0 && (
+                  <Command.Group heading="Users" className="text-[11px] font-semibold text-muted-foreground px-2">
+                    {cmdSearchQuery.data.users.map((u) => (
+                      <Command.Item
+                        key={`user-${u._id}`}
+                        value={`${cmdQuery} ${u.name || ''} ${u.email || ''}`}
+                        onSelect={() => {
+                          navigate(`/admin/users/${u._id}`);
+                          setCmdOpen(false);
+                          setCmdQuery('');
+                        }}
+                        className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm text-foreground cursor-pointer aria-selected:bg-accent"
+                      >
+                        <span className="truncate font-medium">{u.name || 'Unnamed'}</span>
+                        <span className="text-xs text-muted-foreground truncate">{u.email}</span>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                )}
+
+                {(cmdSearchQuery.data?.auctions?.length || 0) > 0 && (
+                  <Command.Group heading="Auctions" className="text-[11px] font-semibold text-muted-foreground px-2">
+                    {cmdSearchQuery.data.auctions.map((a) => (
+                      <Command.Item
+                        key={`auction-${a._id}`}
+                        value={`${cmdQuery} ${a.title || ''}`}
+                        onSelect={() => {
+                          navigate(`/admin/auctions/${a._id}`);
+                          setCmdOpen(false);
+                          setCmdQuery('');
+                        }}
+                        className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm text-foreground cursor-pointer aria-selected:bg-accent"
+                      >
+                        <span className="truncate font-medium">{a.title}</span>
+                        <Badge variant="outline" className="text-[10px] shrink-0">
+                          {a.status}
+                        </Badge>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                )}
               </Command.List>
             </Command>
           </div>
