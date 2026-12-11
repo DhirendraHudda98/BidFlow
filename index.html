@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Northloft · Cropped Puffer</title>
+  <meta name="description" content="Cropped puffer jacket in five colours. The page colour changes with every jacket.">
+  <meta name="theme-color" content="#b5420a">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="img/ember.webp" type="image/webp">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <div class="grain"></div>
+
+  <header class="nav">
+    <a href="#" class="logo rise" aria-label="Northloft home"><i>N</i>Northloft</a>
+    <nav class="links rise d1" aria-label="Main">
+      <a href="#" aria-current="page">Puffers</a>
+      <a href="#">Collection</a>
+      <a href="#">Our story</a>
+      <a href="#">Contact</a>
+    </nav>
+    <div class="tools rise d2">
+      <button class="icon-btn" aria-label="Search"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="6"/><path d="m13.5 13.5 4 4"/></svg></button>
+      <button class="icon-btn bag" aria-label="Bag, 2 items"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 7h12l-1 10H5z"/><path d="M7.5 7V5.5a2.5 2.5 0 0 1 5 0V7" stroke-linecap="round"/></svg><b>2</b></button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="left" aria-live="polite">
+      <span class="tag rise d2">Cropped puffer · Winter 26</span>
+      <h1 class="rise d3"><span>Warmth that</span><span>turns heads</span></h1>
+      <p class="lede rise d4">Light as a breath, warm as a fireplace. Recycled down baffles, a water-shedding shell and a cropped cut that sits right over everything you already own.</p>
+      <ul class="feats rise d4" aria-label="Features">
+        <li><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M7 1.5v11M2.2 4.2l9.6 5.6M2.2 9.8l9.6-5.6"/></svg>700 fill power</li>
+        <li><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M7 1.8C5 4.6 3.6 6.6 3.6 8.4a3.4 3.4 0 0 0 6.8 0C10.4 6.6 9 4.6 7 1.8z"/></svg>Water-shedding</li>
+        <li><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5c1.8-4.6 5-7 9-7-.3 4.4-3 7.6-7.4 8.2M2.5 11.5l3.6-3.6"/></svg>Recycled down</li>
+      </ul>
+      <a href="#" class="cta rise d5">Shop the look <span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8M7.5 3.5 11 7l-3.5 3.5"/></svg></span></a>
+    </section>
+
+    <div class="product rise d2">
+      <div class="orbit" id="orbit"></div>
+      <div class="shadow"></div>
+    </div>
+
+    <aside class="right rise d4" aria-label="Price and size">
+      <div class="price-row">
+        <span class="price" id="price">$139</span>
+        <span class="was" id="was">$189</span>
+        <span class="save" id="save">Save 26%</span>
+      </div>
+      <div class="pick pick-size">
+      <span class="size-label">Pick your size</span>
+      <div class="sizes" id="sizes">
+        <button aria-pressed="false">S</button>
+        <button aria-pressed="true">M</button>
+        <button aria-pressed="false">L</button>
+        <button aria-pressed="false">XL</button>
+      </div>
+      </div>
+      <div class="pick pick-colour">
+      <span class="size-label">Colour · <b id="colourName">Ember</b></span>
+      <div class="swatches" id="swatches" role="radiogroup" aria-label="Colour"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="bottom">
+    <div class="arrows rise d5">
+        <button id="prev" aria-label="Previous colour"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3 4.5 7l4 4"/></svg></button>
+        <button id="nextBtn" aria-label="Next colour"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3l4 4-4 4"/></svg></button>
+      </div>
+    <p class="motto rise d5">Made for cold mornings,<br>worn for every moment after.</p>
+    <div class="count rise d5" aria-live="polite">
+      <span class="count-name" id="countName">Ember</span>
+      <div class="count-row"><b id="countNow">01</b><span class="timebar" aria-hidden="true"><i id="timebar"></i></span><span id="countAll">05</span></div>
+    </div>
+  </footer>
+</div>
+
+<script src="js/main.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "bidflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BidFlow — Real-Time Auction Platform (MERN + Socket.IO + Redis)",
+  "scripts": {
+    "dev": "concurrently -n server,worker,client -c blue,magenta,cyan \"npm run server\" \"npm run worker\" \"npm run client\"",
+    "server": "npm --prefix server run dev",
+    "worker": "npm --prefix server run worker",
+    "client": "npm --prefix client run dev",
+    "test": "npm --prefix server test",
+    "test:e2e": "playwright test",
+    "lint": "concurrently \"npm --prefix server run lint\" \"npm --prefix client run lint\"",
+    "seed": "npm --prefix server run seed",
+    "seed:admin-demo": "npm --prefix server run seed:admin-demo",
+    "seed:automation-demo": "npm --prefix server run seed:automation-demo",
+    "ai:eval": "node evals/listing/runEval.js"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "concurrently": "9.1.2"
+  }
+}
